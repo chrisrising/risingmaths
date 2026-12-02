@@ -155,6 +155,13 @@
       margin-left: 0;
     }
     /* Hand-drawn wavy border, drawn as an SVG path behind the content */
+    /* Snow falls inside the title box only, inset a little so it never crosses the
+       drawn border, and behind the title, the subtitle and the figure. */
+    /* A canvas is a replaced element: inset alone leaves it at its intrinsic 300x150,
+       so the size has to be stated. */
+    .snow { position: absolute; top: 6px; left: 6px; width: calc(100% - 12px); height: calc(100% - 12px);
+            border-radius: 12px; pointer-events: none; z-index: 1; display: none; }
+    header.festive .snow { display: block; }
     .wob {
       position: absolute;
       top: 0;
@@ -177,6 +184,7 @@
 <body>
 
 <header>
+  <canvas class="snow" id="snow" aria-hidden="true"></canvas>
   <h1>RisingMaths</h1>
   <p>Classroom resources for all maths teachers</p>
   <svg class="stickman" viewBox="0 0 160 110" aria-hidden="true" fill="none" stroke="#808080" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
@@ -782,17 +790,108 @@ var QUESTIONS = [
   "How many questions are in this list of Fermi questions?"
 ];
 
+// 1 to 25 December: the countdown to Christmas, one estimate a day. Same idea as the
+// rest - no looking anything up, just reasoning your way to a sensible order of size.
+var FESTIVE = [
+  "How many mince pies are eaten in the UK over Christmas?",
+  "How many Christmas trees are sold in Britain each December?",
+  "How many fairy lights are switched on in your town tonight?",
+  "How many chocolates are behind all the advent calendar doors opened in the UK today?",
+  "How many metres of wrapping paper does one family get through at Christmas?",
+  "How many Christmas cards are posted in the UK this month?",
+  "How many times is a Christmas song played on UK radio in December?",
+  "How long would it take you to wrap every present in a large shop?",
+  "How many turkeys are cooked in Britain on Christmas Day?",
+  "How many sprouts are eaten in the UK on Christmas Day?",
+  "How many pigs in blankets are served across Britain on Christmas Day?",
+  "How many baubles hang on all the Christmas trees in your college?",
+  "How far would Santa travel to call at every home in Stoke-on-Trent?",
+  "How many chimneys are there in the UK?",
+  "How many batteries are bought in Britain in the week before Christmas?",
+  "How many selection boxes are sold in the UK each Christmas?",
+  "How many rolls of sticky tape does a big shop's gift wrap counter use in December?",
+  "How many Christmas jumpers are worn in the UK on the last day of term?",
+  "How many carols are sung in Britain on Christmas Eve?",
+  "How many roast potatoes are served in the UK on Christmas Day?",
+  "How many crackers are pulled in Britain on Christmas Day?",
+  "How many hours of Christmas films are watched in the UK this month?",
+  "How many pine needles drop from one Christmas tree before Twelfth Night?",
+  "How many presents are under all the trees in your street tonight?",
+  "How many mince pies would Santa eat if he had one at every house in Britain?"
+];
+
+// Snow in the title box: a few dozen flakes drifting down behind the lettering.
+// Pale blue rather than white, or they would vanish against the paper. It pauses
+// when the tab is hidden, and never starts for anyone who has asked for less motion.
+function startSnow() {
+  var cv = document.getElementById('snow');
+  if (!cv || !cv.getContext) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var g = cv.getContext('2d'), flakes = [], w = 0, h = 0, raf = 0, last = 0;
+
+  function make(anywhere) {
+    return { x: Math.random() * w, y: anywhere ? Math.random() * h : -4,
+             r: 1.2 + Math.random() * 2.6, sp: 11 + Math.random() * 22,
+             sway: 5 + Math.random() * 13, ph: Math.random() * 6.283,
+             o: 0.42 + Math.random() * 0.45 };
+  }
+  function size() {
+    var dpr = Math.min(2, window.devicePixelRatio || 1), r = cv.getBoundingClientRect();
+    w = Math.max(1, Math.round(r.width)); h = Math.max(1, Math.round(r.height));
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var want = Math.max(20, Math.min(70, Math.round(w * h / 2900)));
+    while (flakes.length < want) flakes.push(make(true));
+    flakes.length = want;
+  }
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    var dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016; last = t;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#9dbfe4';
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.sp * dt; f.ph += dt;
+      if (f.y - f.r > h) { flakes[i] = make(false); continue; }
+      g.globalAlpha = f.o;
+      g.beginPath(); g.arc(f.x + Math.sin(f.ph) * f.sway, f.y, f.r, 0, 6.283); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  function run(on) {
+    if (on && !raf) { last = 0; raf = requestAnimationFrame(frame); }
+    else if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
+  }
+  size();
+  window.addEventListener('resize', size);
+  document.addEventListener('visibilitychange', function () { run(!document.hidden); });
+  run(true);
+}
+
 (function () {
   var now = new Date();
   // Day of the year, 1 to 366, worked out from calendar dates so daylight saving can't shift it.
   var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   var jan1 = Date.UTC(now.getFullYear(), 0, 1);
   var dayOfYear = Math.round((today - jan1) / 86400000) + 1;
-  var question = QUESTIONS[(dayOfYear - 1) % QUESTIONS.length];
-
-  document.getElementById('qotd-date').textContent =
-    'Fermi question for ' + now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  var when = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  var dec = now.getMonth() === 11, dom = now.getDate();
+  var question, label;
+  if (dec && dom <= 25) {                      // the run-up to Christmas
+    question = FESTIVE[dom - 1];
+    var sleeps = 25 - dom;
+    label = 'Holiday countdown for ' + when + ' \u2013 ' +
+      (sleeps === 0 ? 'Merry Christmas!' : sleeps === 1 ? '1 sleep to go' : sleeps + ' sleeps to go');
+  } else {
+    question = QUESTIONS[(dayOfYear - 1) % QUESTIONS.length];
+    label = 'Fermi question for ' + when;
+  }
+  document.getElementById('qotd-date').textContent = label;
   document.getElementById('qotd-text').textContent = question;
+
+  // Snow in the title box through the festive season, December into early January.
+  var snowy = dec || (now.getMonth() === 0 && dom <= 6);
+  if (snowy) { document.querySelector('header').classList.add('festive'); startSnow(); }
 })();
 </script>
 
